@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Profile — PeerReview</title>
+  <link rel="stylesheet" href="/css/main.css"/>
+  <link rel="stylesheet" href="/css/components.css"/>
+  <link rel="stylesheet" href="/css/animations.css"/>
+  <link rel="stylesheet" href="/css/dashboard.css"/>
+</head>
+<body>
+<nav class="navbar">
+  <a href="/dashboard" class="nav-brand" style="text-decoration:none"><div class="brand-icon">PR</div><span>PeerReview</span></a>
+  <div class="nav-links"><a href="/dashboard">Dashboard</a><a href="/projects">Projects</a><a href="/chat">Chat</a><a href="/admin" class="admin-only">Admin</a></div>
+  <div class="nav-actions">
+    <button class="notif-btn" onclick="toggleNotifPanel()">🔔<span class="notif-badge" id="notifBadge">0</span></button>
+    <div class="avatar-wrapper">
+      <div class="user-avatar" id="navAvatar" onclick="toggleAvatarDropdown()">U</div>
+      <div class="avatar-dropdown" id="avatarDropdown">
+        <div style="padding:.6rem .75rem;border-bottom:1px solid var(--border);margin-bottom:.3rem">
+          <div style="font-weight:600;font-size:.875rem" id="navUserName">User</div>
+          <div style="font-size:.75rem;color:var(--text-muted)" id="navUserEmail"></div>
+        </div>
+        <a href="/profile">👤 My Profile</a>
+        <div class="divider"></div>
+        <button class="logout-btn" onclick="logout()">🚪 Sign Out</button>
+      </div>
+    </div>
+  </div>
+</nav>
+<div class="notif-panel" id="notifPanel">
+  <div class="notif-header"><h4>Notifications</h4><button class="btn btn-sm btn-secondary" onclick="markAllNotifRead()">Mark all read</button></div>
+  <div id="notifList"></div>
+</div>
+
+<div class="page-wrap">
+  <div class="container" style="max-width:900px;padding-top:2rem">
+    <div id="profileContent" class="page-enter"></div>
+  </div>
+</div>
+
+<!-- Edit Modal -->
+<div class="modal-overlay" id="editModal">
+  <div class="modal">
+    <div class="modal-header"><h3>✏️ Edit Profile</h3><button class="modal-close" onclick="closeModal('editModal')">✕</button></div>
+    <form onsubmit="saveProfile(event)">
+      <div class="form-group"><label class="form-label">Full Name</label><input type="text" id="editName" class="form-input"/></div>
+      <div class="form-group"><label class="form-label">Bio</label><textarea id="editBio" class="form-textarea" rows="3"></textarea></div>
+      <div class="form-group"><label class="form-label">Skills (comma-separated)</label><input type="text" id="editSkills" class="form-input" placeholder="React, Python, Java..."/></div>
+      <div style="display:flex;gap:.75rem;justify-content:flex-end;margin-top:1rem">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('editModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Changes</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="toastContainer" class="toast-container"></div>
+<script src="/js/config.js"></script>
+<script src="/js/api.js"></script>
+<script src="/js/utils.js"></script>
+<script src="/js/auth.js"></script>
+<script>
+requireAuth();
+const userId = new URLSearchParams(location.search).get('id') || getUser()?.id;
+let profileUser = null;
+
+async function init() {
+  initNav();
+  const [user, projects, reviews, stats] = await Promise.all([
+    API.get(`/users/${userId}`),
+    API.get('/projects').then(ps => ps.filter(p => p.submittedBy?.id == userId)),
+    API.get(`/reviews/my`).catch(() => []),
+    API.get(`/users/${userId}/stats`).catch(() => ({})),
+  ]);
+  profileUser = user;
+  renderProfile(user, projects, reviews, stats);
+}
+
+function renderProfile(user, projects, reviews, stats) {
+  const isOwn = user.id == getUser()?.id;
+  const initials = user.name?.split(' ').map(w => w[0]).join('').substring(0,2).toUpperCase() || 'U';
+  document.getElementById('profileContent').innerHTML = `
+    <!-- Header -->
+    <div class="card" style="padding:2rem;margin-bottom:1.5rem">
+      <div style="display:flex;gap:1.5rem;align-items:flex-start;flex-wrap:wrap">
+        <div style="width:90px;height:90px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center;font-size:2rem;font-weight:800;color:#fff;flex-shrink:0;border:3px solid var(--border-accent)">${initials}</div>
+        <div style="flex:1">
+          <div style="display:flex;align-items:center;gap:1rem;flex-wrap:wrap">
+            <h1 style="font-size:1.6rem">${user.name}</h1>
+            <span class="badge ${user.role === 'ADMIN' ? 'badge-admin' : 'badge-approved'}">${user.role}</span>
+          </div>
+          <div style="color:var(--text-muted);font-size:.875rem;margin:.25rem 0">${user.email}</div>
+          <p style="margin:.75rem 0;max-width:600px">${user.bio || 'No bio yet.'}</p>
+          ${user.skills ? `<div style="display:flex;flex-wrap:wrap;gap:.4rem">${user.skills.split(',').map(s => `<span class="tag">${s.trim()}</span>`).join('')}</div>` : ''}
+        </div>
+        ${isOwn ? `<button class="btn btn-secondary" onclick="openEditModal()">✏️ Edit Profile</button>` : ''}
+      </div>
+    </div>
+
+    <!-- Stats -->
+    <div class="grid-3" style="margin-bottom:1.5rem">
+      <div class="stat-card purple"><div class="stat-icon purple">📁</div><div><div class="stat-label">Projects</div><div class="stat-value">${projects.length}</div></div></div>
+      <div class="stat-card gold"><div class="stat-icon gold">⭐</div><div><div class="stat-label">Reviews Given</div><div class="stat-value">${stats.reviewsGiven || 0}</div></div></div>
+      <div class="stat-card cyan"><div class="stat-icon cyan">📅</div><div><div class="stat-label">Member Since</div><div class="stat-value" style="font-size:1rem">${fmtDate(user.createdAt)}</div></div></div>
+    </div>
+
+    <!-- Projects -->
+    <div class="card">
+      <h2 style="margin-bottom:1.5rem">📁 Projects</h2>
+      ${projects.length === 0 ? '<div class="empty-state"><div class="empty-icon">📭</div><p>No projects submitted yet</p></div>' :
+        `<div class="projects-grid">${projects.map(p => `
+          <div class="project-card" onclick="location.href='/project-detail?id=${p.id}'">
+            <div class="project-card-header"><div class="project-title">${p.title}</div>${statusBadge(p.status)}</div>
+            <div class="project-desc">${p.description || ''}</div>
+            <div class="project-tags">${(p.tags||'').split(',').filter(Boolean).map(t=>`<span class="tag">${t.trim()}</span>`).join('')}</div>
+            <div class="project-footer">
+              <div style="font-size:.8rem;color:var(--text-muted)">${fmtDate(p.createdAt)}</div>
+              <div style="display:flex;align-items:center;gap:.4rem">${renderStars(p.avgRating)}<span style="font-size:.8rem;color:var(--text-muted)">${p.avgRating?.toFixed(1)||'—'}</span></div>
+            </div>
+          </div>
+        `).join('')}</div>`
+      }
+    </div>
+  `;
+}
+
+function openEditModal() {
+  document.getElementById('editName').value = profileUser.name || '';
+  document.getElementById('editBio').value = profileUser.bio || '';
+  document.getElementById('editSkills').value = profileUser.skills || '';
+  openModal('editModal');
+}
+
+async function saveProfile(e) {
+  e.preventDefault();
+  try {
+    await API.put(`/users/${userId}`, {
+      name: document.getElementById('editName').value,
+      bio: document.getElementById('editBio').value,
+      skills: document.getElementById('editSkills').value,
+    });
+    // Update localStorage user
+    const u = getUser();
+    u.name = document.getElementById('editName').value;
+    localStorage.setItem('currentUser', JSON.stringify(u));
+    showToast('Profile updated!', 'success');
+    closeModal('editModal');
+    init();
+  } catch (err) { showToast(err.message, 'error'); }
+}
+
+init();
+</script>
+</body>
+</html>

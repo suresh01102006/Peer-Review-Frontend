@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Admin Panel — PeerReview</title>
+  <link rel="stylesheet" href="/css/main.css"/>
+  <link rel="stylesheet" href="/css/components.css"/>
+  <link rel="stylesheet" href="/css/animations.css"/>
+  <link rel="stylesheet" href="/css/dashboard.css"/>
+</head>
+<body>
+<nav class="navbar">
+  <a href="/dashboard" class="nav-brand" style="text-decoration:none"><div class="brand-icon">PR</div><span>PeerReview</span></a>
+  <div class="nav-links"><a href="/dashboard">Dashboard</a><a href="/projects">Projects</a><a href="/chat">Chat</a><a href="/admin" class="active admin-only">Admin</a></div>
+  <div class="nav-actions">
+    <button class="notif-btn" onclick="toggleNotifPanel()">🔔<span class="notif-badge" id="notifBadge">0</span></button>
+    <div class="avatar-wrapper">
+      <div class="user-avatar" id="navAvatar" onclick="toggleAvatarDropdown()">U</div>
+      <div class="avatar-dropdown" id="avatarDropdown">
+        <div style="padding:.6rem .75rem;border-bottom:1px solid var(--border);margin-bottom:.3rem">
+          <div style="font-weight:600;font-size:.875rem" id="navUserName">User</div>
+          <div style="font-size:.75rem;color:var(--text-muted)" id="navUserEmail"></div>
+        </div>
+        <a href="/profile">👤 My Profile</a>
+        <div class="divider"></div>
+        <button class="logout-btn" onclick="logout()">🚪 Sign Out</button>
+      </div>
+    </div>
+  </div>
+</nav>
+<div class="notif-panel" id="notifPanel">
+  <div class="notif-header"><h4>Notifications</h4><button class="btn btn-sm btn-secondary" onclick="markAllNotifRead()">Mark all read</button></div>
+  <div id="notifList"></div>
+</div>
+
+<div class="page-wrap">
+  <div class="container">
+    <div style="padding:2rem 0 1.5rem;display:flex;justify-content:space-between;align-items:center">
+      <div>
+        <h1>Admin Control Panel 🎛️</h1>
+        <p>Manage submissions, students and platform activity</p>
+      </div>
+      <a href="/admin/export/report" class="btn btn-secondary" onclick="downloadReport(event)">📥 Export CSV</a>
+    </div>
+
+    <!-- Tabs -->
+    <div class="tabs mb-2" id="adminTabs">
+      <button class="tab active" onclick="switchTab('submissions', this)">📁 Submissions</button>
+      <button class="tab" onclick="switchTab('students', this)">👥 Students</button>
+      <button class="tab" onclick="switchTab('assignments', this)">📋 Assignments</button>
+    </div>
+
+    <div id="tabContent" class="page-enter"></div>
+  </div>
+</div>
+
+<!-- Create Assignment Modal -->
+<div class="modal-overlay" id="assignmentModal">
+  <div class="modal">
+    <div class="modal-header"><h3>📋 Create Assignment</h3><button class="modal-close" onclick="closeModal('assignmentModal')">✕</button></div>
+    <form onsubmit="createAssignment(event)">
+      <div class="form-group"><label class="form-label">Title *</label><input type="text" id="aTitle" class="form-input" required/></div>
+      <div class="form-group"><label class="form-label">Description</label><textarea id="aDesc" class="form-textarea" rows="3"></textarea></div>
+      <div class="form-group"><label class="form-label">Category</label><input type="text" id="aCategory" class="form-input" placeholder="e.g. Web Development"/></div>
+      <div class="form-group"><label class="form-label">Deadline</label><input type="datetime-local" id="aDeadline" class="form-input"/></div>
+      <div style="display:flex;gap:.75rem;justify-content:flex-end;margin-top:1rem">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('assignmentModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Create Assignment</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="toastContainer" class="toast-container"></div>
+<script src="/js/config.js"></script>
+<script src="/js/api.js"></script>
+<script src="/js/utils.js"></script>
+<script src="/js/auth.js"></script>
+<script>
+requireAdmin();
+
+async function init() {
+  initNav();
+  loadSubmissions();
+}
+
+function switchTab(tab, btn) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  btn.classList.add('active');
+  if (tab === 'submissions') loadSubmissions();
+  else if (tab === 'students') loadStudents();
+  else if (tab === 'assignments') loadAssignments();
+}
+
+async function loadSubmissions() {
+  document.getElementById('tabContent').innerHTML = `<div class="table-wrap"><table><thead><tr><th>Title</th><th>Author</th><th>Status</th><th>Reviews</th><th>Submitted</th><th>Actions</th></tr></thead><tbody id="submissionsBody"><tr><td colspan="6" style="text-align:center;color:var(--text-muted)">Loading...</td></tr></tbody></table></div>`;
+  const projects = await API.get('/admin/submissions').catch(() => []);
+  document.getElementById('submissionsBody').innerHTML = projects.map(p => `
+    <tr>
+      <td><a href="/project-detail?id=${p.id}" style="font-weight:600">${p.title}</a><div style="font-size:.75rem;color:var(--text-muted)">${(p.tags||'').split(',').slice(0,2).join(', ')}</div></td>
+      <td>${p.submittedBy?.name || '—'}</td>
+      <td>${statusBadge(p.status)}</td>
+      <td style="text-align:center">${p.reviewCount} ${p.avgRating ? `<span style="color:var(--gold)">⭐${p.avgRating.toFixed(1)}</span>` : ''}</td>
+      <td style="color:var(--text-muted);font-size:.8rem">${fmtDate(p.createdAt)}</td>
+      <td>
+        <div style="display:flex;gap:.4rem;flex-wrap:wrap">
+          ${p.status === 'PENDING' ? `
+            <button class="btn btn-success btn-sm" onclick="updateStatus(${p.id},'APPROVED')">✓ Approve</button>
+            <button class="btn btn-danger btn-sm" onclick="updateStatus(${p.id},'REJECTED')">✗ Reject</button>
+          ` : ''}
+          <button class="btn btn-secondary btn-sm" onclick="autoAssign(${p.id})">👥 Auto-Assign</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteProject(${p.id})">🗑️</button>
+        </div>
+      </td>
+    </tr>
+  `).join('');
+}
+
+async function loadStudents() {
+  document.getElementById('tabContent').innerHTML = `<div class="table-wrap"><table><thead><tr><th>Student</th><th>Projects</th><th>Reviews Given</th><th>Avg Rating</th><th>Pending Reviews</th></tr></thead><tbody id="studentsBody"><tr><td colspan="5" style="text-align:center;color:var(--text-muted)">Loading...</td></tr></tbody></table></div>`;
+  const students = await API.get('/admin/students').catch(() => []);
+  document.getElementById('studentsBody').innerHTML = students.map((s, i) => `
+    <tr>
+      <td>
+        <div style="display:flex;align-items:center;gap:.75rem">
+          ${avatarHtml(s.user, 36)}
+          <div>
+            <div style="font-weight:600">${s.user?.name}</div>
+            <div style="font-size:.75rem;color:var(--text-muted)">${s.user?.email}</div>
+          </div>
+        </div>
+      </td>
+      <td style="text-align:center">${s.projectsSubmitted}</td>
+      <td style="text-align:center">${s.reviewsGiven}</td>
+      <td style="text-align:center;color:var(--gold)">${s.avgRating ? `⭐ ${s.avgRating.toFixed(1)}` : '—'}</td>
+      <td style="text-align:center">${s.pendingReviews}</td>
+    </tr>
+  `).join('');
+}
+
+async function loadAssignments() {
+  const assignments = await API.get('/assignments').catch(() => []);
+  document.getElementById('tabContent').innerHTML = `
+    <div style="display:flex;justify-content:flex-end;margin-bottom:1rem">
+      <button class="btn btn-primary" onclick="openModal('assignmentModal')">+ Create Assignment</button>
+    </div>
+    <div class="table-wrap">
+      <table><thead><tr><th>Title</th><th>Category</th><th>Deadline</th><th>Actions</th></tr></thead>
+      <tbody>${assignments.map(a => `
+        <tr>
+          <td><div style="font-weight:600">${a.title}</div><div style="font-size:.78rem;color:var(--text-muted)">${a.description?.substring(0,60)||''}...</div></td>
+          <td><span class="tag">${a.category || 'General'}</span></td>
+          <td style="color:${new Date(a.deadline) < new Date() ? 'var(--error)' : 'var(--text-secondary)'}">${fmtDate(a.deadline)}</td>
+          <td><button class="btn btn-danger btn-sm" onclick="deleteAssignment(${a.id})">🗑️ Delete</button></td>
+        </tr>
+      `).join('')}</tbody></table>
+    </div>
+  `;
+}
+
+async function updateStatus(id, status) {
+  try { await API.patch(`/projects/${id}/status`, { status }); showToast(`Project ${status.toLowerCase()}!`, 'success'); loadSubmissions(); }
+  catch (e) { showToast(e.message, 'error'); }
+}
+
+async function deleteProject(id) {
+  if (!confirm('Delete this project? This cannot be undone.')) return;
+  try { await API.delete(`/projects/${id}`); showToast('Deleted', 'info'); loadSubmissions(); }
+  catch (e) { showToast(e.message, 'error'); }
+}
+
+async function autoAssign(projectId) {
+  try { const r = await API.post(`/review-assignments/auto/${projectId}`); showToast(`${r.length} reviewers assigned!`, 'success'); }
+  catch (e) { showToast(e.message, 'error'); }
+}
+
+async function deleteAssignment(id) {
+  if (!confirm('Delete assignment?')) return;
+  try { await API.delete(`/assignments/${id}`); showToast('Deleted', 'info'); loadAssignments(); }
+  catch (e) { showToast(e.message, 'error'); }
+}
+
+async function createAssignment(e) {
+  e.preventDefault();
+  try {
+    await API.post('/assignments', {
+      title: document.getElementById('aTitle').value,
+      description: document.getElementById('aDesc').value,
+      category: document.getElementById('aCategory').value,
+      deadline: document.getElementById('aDeadline').value,
+    });
+    showToast('Assignment created!', 'success'); closeModal('assignmentModal'); loadAssignments();
+  } catch (err) { showToast(err.message, 'error'); }
+}
+
+async function downloadReport(e) {
+  e.preventDefault();
+  try {
+    const token = localStorage.getItem('jwtToken');
+    const res = await fetch('/api/admin/export/report', { headers: { Authorization: `Bearer ${token}` } });
+    const blob = await res.blob();
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = 'peerreview_report.csv'; a.click();
+  } catch { showToast('Export failed', 'error'); }
+}
+
+init();
+</script>
+</body>
+</html>

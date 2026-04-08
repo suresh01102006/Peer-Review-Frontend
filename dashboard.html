@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Dashboard — PeerReview</title>
+  <link rel="stylesheet" href="/css/main.css"/>
+  <link rel="stylesheet" href="/css/components.css"/>
+  <link rel="stylesheet" href="/css/animations.css"/>
+  <link rel="stylesheet" href="/css/dashboard.css"/>
+</head>
+<body>
+<!-- Navbar -->
+<nav class="navbar">
+  <a href="/dashboard" class="nav-brand" style="text-decoration:none">
+    <div class="brand-icon">PR</div><span>PeerReview</span>
+  </a>
+  <div class="nav-links">
+    <a href="/dashboard" class="active">Dashboard</a>
+    <a href="/projects">Projects</a>
+    <a href="/chat">Chat</a>
+    <a href="/admin" class="admin-only">Admin</a>
+  </div>
+  <div class="nav-actions">
+    <button class="notif-btn" onclick="toggleNotifPanel()">🔔<span class="notif-badge" id="notifBadge">0</span></button>
+    <div class="avatar-wrapper">
+      <div class="user-avatar" id="navAvatar" onclick="toggleAvatarDropdown()">U</div>
+      <div class="avatar-dropdown" id="avatarDropdown">
+        <div style="padding:.6rem .75rem;border-bottom:1px solid var(--border);margin-bottom:.3rem">
+          <div style="font-weight:600;font-size:.875rem" id="navUserName">User</div>
+          <div style="font-size:.75rem;color:var(--text-muted)" id="navUserEmail"></div>
+        </div>
+        <a href="/profile">👤 My Profile</a>
+        <div class="divider"></div>
+        <button class="logout-btn" onclick="logout()">🚪 Sign Out</button>
+      </div>
+    </div>
+  </div>
+</nav>
+
+<!-- Notification Panel -->
+<div class="notif-panel" id="notifPanel">
+  <div class="notif-header">
+    <h4>Notifications</h4>
+    <button class="btn btn-sm btn-secondary" onclick="markAllNotifRead()">Mark all read</button>
+  </div>
+  <div id="notifList"></div>
+</div>
+
+<div class="page-wrap">
+  <div class="container">
+    <div style="padding:1rem 0 2rem">
+      <h1 id="dashTitle" style="font-weight: 800; letter-spacing: -0.02em;">Dashboard</h1>
+      <p id="dashSubtitle" style="color: var(--text-secondary); margin-top: 0.25rem;">Welcome back!</p>
+    </div>
+
+    <!-- Stats Grid -->
+    <div class="stats-grid page-enter" id="statsGrid"></div>
+
+    <!-- Charts Row -->
+    <div class="charts-row mt-3">
+      <div class="chart-card">
+        <div class="chart-title">📊 Rating Trends (Last 6 months)</div>
+        <canvas id="lineChart" width="600" height="220"></canvas>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">🍩 Review Completion</div>
+        <canvas id="donutChart" width="220" height="220"></canvas>
+      </div>
+    </div>
+
+    <!-- Content rows -->
+    <div class="grid-2 mt-3" id="dashContent"></div>
+  </div>
+</div>
+
+<div id="toastContainer" class="toast-container"></div>
+<script src="/js/config.js"></script>
+<script src="/js/api.js"></script>
+<script src="/js/utils.js"></script>
+<script src="/js/auth.js"></script>
+<script src="/js/charts.js"></script>
+<script>
+requireAuth();
+const user = getUser();
+
+async function initDashboard() {
+  initNav();
+  if (isAdmin()) renderAdminDash(); else renderStudentDash();
+}
+
+async function renderStudentDash() {
+  document.getElementById('dashTitle').textContent = `Welcome back, ${user.name?.split(' ')[0]} 👋`;
+  document.getElementById('dashSubtitle').textContent = 'Here\'s your performance overview';
+
+  // Fetch data
+  const [myProjects, myReviews, pendingAssignments, stats] = await Promise.all([
+    API.get('/projects/my').catch(() => []),
+    API.get('/reviews/my').catch(() => []),
+    API.get('/review-assignments/my/pending').catch(() => []),
+    API.get(`/users/${user.id}/stats`).catch(() => ({}))
+  ]);
+
+  const avgRating = myReviews.length ? (myReviews.reduce((s, r) => s + r.overallRating, 0) / myReviews.length).toFixed(1) : '—';
+
+  // Stats cards
+  const statsData = [
+    { icon: '<svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2v11z"></path></svg>', label: 'Projects Submitted', value: myProjects.length },
+    { icon: '<svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>', label: 'Avg Rating Received', value: avgRating },
+    { icon: '<svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>', label: 'Reviews Given', value: stats.reviewsGiven || 0 },
+    { icon: '<svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>', label: 'Pending Reviews', value: pendingAssignments.length },
+  ];
+  document.getElementById('statsGrid').innerHTML = statsData.map((s, i) => `
+    <div class="stat-card delay-${i+1} page-enter">
+      <div class="stat-icon">${s.icon}</div>
+      <div>
+        <div class="stat-label">${s.label}</div>
+        <div class="stat-value" id="sv${i}">${s.value}</div>
+      </div>
+    </div>
+  `).join('');
+
+  // Charts
+  const lineCanvas = document.getElementById('lineChart');
+  const months = ['Nov','Dec','Jan','Feb','Mar','Apr'];
+  const ratingData = [3.8, 4.1, 3.9, 4.4, 4.2, 4.6];
+  drawLineChart(lineCanvas, months, ratingData, '#7c5cbf');
+
+  const donutCanvas = document.getElementById('donutChart');
+  const done = myReviews.length, pending2 = pendingAssignments.length;
+  drawDonutChart(donutCanvas, [
+    { label: 'Completed', value: done },
+    { label: 'Pending', value: pending2 }
+  ], ['#22c55e', '#f5c842']);
+
+  // Content - my projects + pending reviews
+  document.getElementById('dashContent').innerHTML = `
+    <div class="card">
+      <h3 style="margin-bottom:1rem">📁 My Recent Projects</h3>
+      ${myProjects.length === 0 ? '<div class="empty-state"><div class="empty-icon">📭</div><p>No projects yet. <a href="/projects">Submit your first project!</a></p></div>' :
+        myProjects.slice(0, 4).map(p => `
+          <div class="pending-item">
+            <div>
+              <div class="pending-project-name">${p.title}</div>
+              <div>${statusBadge(p.status)} <span style="font-size:.78rem;color:var(--text-muted);margin-left:.5rem">⭐ ${p.avgRating || '—'} (${p.reviewCount} reviews)</span></div>
+            </div>
+            <a href="/project-detail?id=${p.id}" class="btn btn-secondary btn-sm">View</a>
+          </div>
+        `).join('')}
+    </div>
+    <div class="card">
+      <h3 style="margin-bottom:1rem">⏳ Pending Reviews</h3>
+      ${pendingAssignments.length === 0 ? '<div class="empty-state"><div class="empty-icon">🎉</div><p>All caught up! No pending reviews.</p></div>' :
+        pendingAssignments.map(ra => `
+          <div class="pending-item">
+            <div>
+              <div class="pending-project-name">${ra.project?.title}</div>
+              <div style="font-size:.78rem;color:var(--text-muted)">By ${ra.project?.submittedBy?.name}</div>
+            </div>
+            <a href="/review.html?projectId=${ra.project?.id}" class="btn btn-primary btn-sm">Review</a>
+          </div>
+        `).join('')}
+    </div>
+  `;
+}
+
+async function renderAdminDash() {
+  document.getElementById('dashTitle').textContent = 'Admin Overview';
+  document.getElementById('dashSubtitle').textContent = 'Platform analytics and student operations';
+
+  const [stats, students, submissions] = await Promise.all([
+    API.get('/admin/stats').catch(() => ({})),
+    API.get('/admin/students').catch(() => []),
+    API.get('/admin/submissions').catch(() => []),
+  ]);
+
+  const statsData = [
+    { icon: '<svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"></path><circle cx="9" cy="7" r="4"></circle></svg>', label: 'Total Students', value: stats.totalStudents || 0 },
+    { icon: '<svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2v11z"></path></svg>', label: 'Total Projects', value: stats.totalProjects || 0 },
+    { icon: '<svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>', label: 'Approved', value: stats.approvedProjects || 0 },
+    { icon: '<svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>', label: 'Pending Approval', value: stats.pendingProjects || 0 },
+  ];
+  document.getElementById('statsGrid').innerHTML = statsData.map((s, i) => `
+    <div class="stat-card delay-${i+1} page-enter">
+      <div class="stat-icon">${s.icon}</div>
+      <div>
+        <div class="stat-label">${s.label}</div>
+        <div class="stat-value">${s.value}</div>
+      </div>
+    </div>
+  `).join('');
+
+  drawBarChart(document.getElementById('lineChart'), ['Projects','Reviews','Students','Pending'], [stats.totalProjects||0, stats.totalReviews||0, stats.totalStudents||0, stats.pendingProjects||0], '#7c5cbf');
+  drawDonutChart(document.getElementById('donutChart'), [
+    { label: 'Approved', value: stats.approvedProjects || 0 },
+    { label: 'Pending', value: stats.pendingProjects || 0 },
+    { label: 'Rejected', value: (stats.totalProjects || 0) - (stats.approvedProjects || 0) - (stats.pendingProjects || 0) }
+  ], ['#22c55e', '#f5c842', '#ef4444']);
+
+  // Pending submissions + leaderboard
+  const pending = submissions.filter(s => s.status === 'PENDING').slice(0, 5);
+  const top = [...students].sort((a, b) => (b.user?.avgRating || 0) - (a.user?.avgRating || 0)).slice(0, 5);
+
+  document.getElementById('dashContent').innerHTML = `
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
+        <h3>⏳ Pending Approvals</h3>
+        <a href="/admin.html" class="btn btn-secondary btn-sm">View All</a>
+      </div>
+      ${pending.length === 0 ? '<p style="color:var(--text-muted)">No pending submissions</p>' :
+        pending.map(p => `
+          <div class="pending-item">
+            <div>
+              <div class="pending-project-name">${p.title}</div>
+              <div style="font-size:.78rem;color:var(--text-muted)">By ${p.submittedBy?.name || '—'}</div>
+            </div>
+            <div style="display:flex;gap:.5rem">
+              <button class="btn btn-success btn-sm" onclick="approveProject(${p.id})">✓</button>
+              <button class="btn btn-danger btn-sm" onclick="rejectProject(${p.id})">✗</button>
+            </div>
+          </div>
+        `).join('')}
+    </div>
+    <div class="card">
+      <h3 style="margin-bottom:1rem">🏆 Student Leaderboard</h3>
+      ${students.slice(0,5).map((s, i) => `
+        <div class="leaderboard-item">
+          <div class="leaderboard-rank rank-${i < 3 ? i+1 : 'n'}">${i+1}</div>
+          ${avatarHtml(s.user, 36)}
+          <div style="flex:1">
+            <div style="font-size:.875rem;font-weight:600">${s.user?.name}</div>
+            <div style="font-size:.75rem;color:var(--text-muted)">${s.projectsSubmitted} projects · ${s.reviewsGiven} reviews</div>
+          </div>
+          <span class="text-gold" style="font-weight:700">⭐ ${s.avgRating || '—'}</span>
+        </div>
+      `).join('')}
+    </div>
+  `;
+}
+
+async function approveProject(id) {
+  try { await API.patch(`/projects/${id}/status`, { status: 'APPROVED' }); showToast('Project approved!', 'success'); initDashboard(); } catch (e) { showToast(e.message, 'error'); }
+}
+async function rejectProject(id) {
+  try { await API.patch(`/projects/${id}/status`, { status: 'REJECTED' }); showToast('Project rejected', 'info'); initDashboard(); } catch (e) { showToast(e.message, 'error'); }
+}
+
+initDashboard();
+</script>
+</body>
+</html>

@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Chat — PeerReview</title>
+  <link rel="stylesheet" href="/css/main.css"/>
+  <link rel="stylesheet" href="/css/components.css"/>
+  <link rel="stylesheet" href="/css/animations.css"/>
+  <link rel="stylesheet" href="/css/dashboard.css"/>
+</head>
+<body>
+<nav class="navbar">
+  <a href="/dashboard" class="nav-brand" style="text-decoration:none"><div class="brand-icon">PR</div><span>PeerReview</span></a>
+  <div class="nav-links"><a href="/dashboard">Dashboard</a><a href="/projects">Projects</a><a href="/chat" class="active">Chat</a><a href="/admin" class="admin-only">Admin</a></div>
+  <div class="nav-actions">
+    <button class="notif-btn" onclick="toggleNotifPanel()">🔔<span class="notif-badge" id="notifBadge">0</span></button>
+    <div class="avatar-wrapper">
+      <div class="user-avatar" id="navAvatar" onclick="toggleAvatarDropdown()">U</div>
+      <div class="avatar-dropdown" id="avatarDropdown">
+        <div style="padding:.6rem .75rem;border-bottom:1px solid var(--border);margin-bottom:.3rem">
+          <div style="font-weight:600;font-size:.875rem" id="navUserName">User</div>
+          <div style="font-size:.75rem;color:var(--text-muted)" id="navUserEmail"></div>
+        </div>
+        <a href="/profile">👤 My Profile</a>
+        <div class="divider"></div>
+        <button class="logout-btn" onclick="logout()">🚪 Sign Out</button>
+      </div>
+    </div>
+  </div>
+</nav>
+<div class="notif-panel" id="notifPanel">
+  <div class="notif-header"><h4>Notifications</h4><button class="btn btn-sm btn-secondary" onclick="markAllNotifRead()">Mark all read</button></div>
+  <div id="notifList"></div>
+</div>
+
+<div style="margin-top:68px">
+  <div class="chat-layout">
+    <!-- Conversations List -->
+    <div class="conversations-list">
+      <div style="padding:1rem;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">
+        <h3 style="font-size:1rem">Messages</h3>
+        <button class="btn btn-primary btn-sm" onclick="openModal('newChatModal')">+ New</button>
+      </div>
+      <div id="convList"><div class="empty-state"><p style="font-size:.85rem">No conversations yet</p></div></div>
+    </div>
+
+    <!-- Chat Window -->
+    <div class="chat-window" id="chatWindow">
+      <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:1rem;color:var(--text-muted)">
+        <div style="font-size:3rem">💬</div>
+        <p>Select a conversation to start chatting</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- New Chat Modal -->
+<div class="modal-overlay" id="newChatModal">
+  <div class="modal">
+    <div class="modal-header"><h3>💬 Start New Chat</h3><button class="modal-close" onclick="closeModal('newChatModal')">✕</button></div>
+    <div class="form-group">
+      <label class="form-label">Chat Type</label>
+      <select class="form-select" id="chatType" onchange="toggleGroupName()">
+        <option value="DM">Direct Message</option>
+        <option value="GROUP">Group Chat</option>
+      </select>
+    </div>
+    <div class="form-group" id="groupNameGroup" style="display:none">
+      <label class="form-label">Group Name</label>
+      <input type="text" id="groupName" class="form-input" placeholder="e.g. Study Group"/>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Select Participants</label>
+      <div id="userList" style="max-height:200px;overflow-y:auto"></div>
+    </div>
+    <div style="display:flex;gap:.75rem;justify-content:flex-end;margin-top:1rem">
+      <button type="button" class="btn btn-secondary" onclick="closeModal('newChatModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="startChat()">Start Chat</button>
+    </div>
+  </div>
+</div>
+
+<div id="toastContainer" class="toast-container"></div>
+<script src="/js/config.js"></script>
+<script src="/js/api.js"></script>
+<script src="/js/utils.js"></script>
+<script src="/js/auth.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
+<script>
+requireAuth();
+const me = getUser();
+let activeConvId = null;
+let stompClient = null;
+let pollTimer = null;
+let allUsers = [];
+let selectedUsers = new Set();
+
+async function init() {
+  initNav();
+  loadConversations();
+  loadUsers();
+  connectWS();
+}
+
+function connectWS() {
+  try {
+    const sock = new SockJS('/ws');
+    stompClient = Stomp.over(sock);
+    stompClient.debug = null;
+    stompClient.connect({ Authorization: `Bearer ${localStorage.getItem('jwtToken')}` }, () => {
+      console.log('WS connected');
+    }, () => { console.log('WS fallback to polling'); });
+  } catch {}
+}
+
+async function loadConversations() {
+  const convs = await API.get('/chat/conversations').catch(() => []);
+  const list = document.getElementById('convList');
+  if (!convs.length) {
+    list.innerHTML = '<div class="empty-state" style="padding:2rem"><p style="font-size:.85rem">No conversations yet.<br/>Start one with the + button!</p></div>';
+    return;
+  }
+  list.innerHTML = convs.map(c => {
+    const others = c.participants.filter(p => p.id != me.id);
+    const name = c.type === 'GROUP' ? (c.name || 'Group') : (others[0]?.name || 'Chat');
+    const initials = name.charAt(0).toUpperCase();
+    const lastMsg = c.lastMessage?.content || 'No messages yet';
+    return `
+      <div class="conv-item ${activeConvId == c.id ? 'active' : ''}" onclick="openConv(${c.id})">
+        <div class="conv-avatar">${c.type === 'GROUP' ? '👥' : initials}</div>
+        <div style="flex:1;min-width:0">
+          <div class="conv-name">${name}</div>
+          <div class="conv-last">${lastMsg.substring(0,40)}</div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+async function openConv(convId) {
+  activeConvId = convId;
+  loadConversations();
+
+  // Subscribe to WS
+  if (stompClient?.connected) {
+    stompClient.subscribe(`/topic/chat/${convId}`, msg => {
+      const m = JSON.parse(msg.body);
+      appendMessage(m);
+    });
+  }
+
+  const messages = await API.get(`/chat/conversations/${convId}/messages`).catch(() => []);
+  renderChatWindow(convId, messages);
+
+  // Poll fallback every 3s
+  clearInterval(pollTimer);
+  pollTimer = setInterval(async () => {
+    if (!stompClient?.connected) {
+      const fresh = await API.get(`/chat/conversations/${convId}/messages`).catch(() => []);
+      const area = document.getElementById('messagesArea');
+      if (area) area.innerHTML = fresh.map(bubbleHtml).join('');
+      area?.scrollTo(0, area.scrollHeight);
+    }
+  }, 3000);
+}
+
+function renderChatWindow(convId, messages) {
+  const win = document.getElementById('chatWindow');
+  win.innerHTML = `
+    <div class="chat-header">
+      <div class="conv-avatar" style="width:40px;height:40px;font-size:.9rem">💬</div>
+      <div><div style="font-weight:600">Chat</div><div style="font-size:.75rem;color:var(--text-muted)">${messages.length} messages</div></div>
+    </div>
+    <div class="messages-area" id="messagesArea">${messages.map(bubbleHtml).join('')}</div>
+    <div class="chat-input-area">
+      <input class="chat-input" id="chatInput" placeholder="Type a message..." onkeydown="if(event.key==='Enter')sendMsg()"/>
+      <button class="btn btn-primary" onclick="sendMsg()">Send →</button>
+    </div>
+  `;
+  document.getElementById('messagesArea').scrollTo(0, 99999);
+}
+
+function bubbleHtml(m) {
+  const own = m.sender?.id == me.id;
+  return `
+    <div class="message ${own ? 'own' : 'other'}">
+      ${!own ? `<div style="font-size:.72rem;color:var(--text-muted);margin-bottom:.2rem">${m.sender?.name}</div>` : ''}
+      <div class="msg-content">${m.content}</div>
+      <div class="msg-meta">${timeAgo(m.createdAt)}</div>
+    </div>
+  `;
+}
+
+function appendMessage(m) {
+  const area = document.getElementById('messagesArea');
+  if (area) {
+    area.innerHTML += bubbleHtml(m);
+    area.scrollTo(0, area.scrollHeight);
+  }
+}
+
+async function sendMsg() {
+  const input = document.getElementById('chatInput');
+  const content = input?.value?.trim();
+  if (!content || !activeConvId) return;
+  input.value = '';
+  try {
+    const msg = await API.post(`/chat/conversations/${activeConvId}/messages`, { content });
+    appendMessage(msg);
+  } catch (err) { showToast('Failed to send', 'error'); }
+}
+
+async function loadUsers() {
+  allUsers = await API.get('/users/students').catch(() => []);
+  const list = document.getElementById('userList');
+  list.innerHTML = allUsers.filter(u => u.id != me.id).map(u => `
+    <label style="display:flex;align-items:center;gap:.75rem;padding:.5rem;border-radius:var(--radius-sm);cursor:pointer;transition:background .15s" onmouseover="this.style.background='var(--bg-card-hover)'" onmouseout="this.style.background=''">
+      <input type="checkbox" value="${u.id}" style="accent-color:var(--accent)" onchange="toggleUser(${u.id})"/>
+      ${avatarHtml(u, 32)}
+      <div>
+        <div style="font-size:.875rem;font-weight:500">${u.name}</div>
+        <div style="font-size:.75rem;color:var(--text-muted)">${u.email}</div>
+      </div>
+    </label>
+  `).join('');
+}
+
+function toggleUser(id) {
+  if (selectedUsers.has(id)) selectedUsers.delete(id); else selectedUsers.add(id);
+}
+
+function toggleGroupName() {
+  document.getElementById('groupNameGroup').style.display = document.getElementById('chatType').value === 'GROUP' ? '' : 'none';
+}
+
+async function startChat() {
+  if (!selectedUsers.size) { showToast('Select at least one person', 'error'); return; }
+  const type = document.getElementById('chatType').value;
+  const name = document.getElementById('groupName')?.value;
+  try {
+    const conv = await API.post('/chat/conversations', { type, participantIds: [...selectedUsers], name });
+    closeModal('newChatModal');
+    selectedUsers.clear();
+    loadConversations();
+    openConv(conv.id);
+  } catch (err) { showToast(err.message, 'error'); }
+}
+
+init();
+</script>
+</body>
+</html>

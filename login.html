@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Sign In - PeerReview</title>
+  <link rel="stylesheet" href="/css/main.css"/>
+  <link rel="stylesheet" href="/css/components.css"/>
+  <link rel="stylesheet" href="/css/animations.css"/>
+  <style>
+    body {
+      background: var(--bg-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+    }
+    .auth-container {
+      background: #ffffff;
+      padding: 3rem;
+      border-radius: var(--radius-xl);
+      box-shadow: var(--shadow-lg);
+      width: 100%;
+      max-width: 440px;
+      margin: 1rem;
+    }
+    .auth-logo {
+      width: 48px;
+      height: 48px;
+      background: var(--accent);
+      color: white;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 1.5rem;
+      margin-bottom: 2rem;
+    }
+    .auth-header {
+      margin-bottom: 2.5rem;
+    }
+    .auth-header h1 {
+      font-size: 1.75rem;
+      font-weight: 800;
+      color: var(--text-primary);
+      margin-bottom: 0.5rem;
+    }
+    .auth-header p {
+      color: var(--text-secondary);
+      font-size: 0.95rem;
+    }
+    .auth-tabs {
+      display: flex;
+      gap: 0.5rem;
+      background: #f4f5fc;
+      padding: 0.35rem;
+      border-radius: var(--radius-sm);
+      margin-bottom: 2rem;
+    }
+    .auth-tab {
+      flex: 1;
+      padding: 0.6rem;
+      border: none;
+      background: transparent;
+      border-radius: var(--radius-sm);
+      font-weight: 600;
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .auth-tab.active {
+      background: #ffffff;
+      color: var(--text-primary);
+      box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+    }
+    .auth-form { display: none; }
+    .auth-form.active { display: block; animation: fadeIn 0.3s ease; }
+    
+    .demo-credentials {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      padding: 1rem;
+      border-radius: var(--radius-sm);
+      margin-bottom: 1.5rem;
+      font-size: 0.85rem;
+    }
+    .demo-credentials strong { color: var(--text-primary); }
+    .demo-credentials span { color: var(--text-secondary); display: block; margin-top: 0.25rem;}
+    
+    .role-selector {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1.5rem;
+    }
+    .role-option {
+      border: 2px solid #e2e8f0;
+      border-radius: var(--radius);
+      padding: 1rem;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .role-option.selected {
+      border-color: var(--accent);
+      background: #f4f5fc;
+    }
+    .role-option input { display: none; }
+    .role-icon { font-size: 1.5rem; display: block; margin-bottom: 0.5rem; }
+    
+    .back-home {
+      position: absolute;
+      top: 2rem;
+      left: 2rem;
+      color: var(--text-secondary);
+      text-decoration: none;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      transition: color 0.2s;
+    }
+    .back-home:hover { color: var(--accent); }
+  </style>
+</head>
+<body>
+
+<a href="/" class="back-home">&larr; Back to Home</a>
+
+<div class="auth-container page-enter">
+  <div class="auth-logo">PR</div>
+  
+  <div class="auth-header">
+    <h1 id="authTitle">Welcome back</h1>
+    <p id="authSubtitle">Sign in to your account to continue</p>
+  </div>
+
+  <div class="auth-tabs">
+    <button class="auth-tab active" onclick="switchMode('login')">Sign In</button>
+    <button class="auth-tab" onclick="switchMode('signup')">Sign Up</button>
+  </div>
+
+  <!-- Login Form -->
+  <div class="auth-form active" id="loginForm">
+    <div class="demo-credentials">
+      <strong>Demo Accounts:</strong>
+      <span>admin@demo.com / Admin@123</span>
+      <span>alice@demo.com / Student@123</span>
+    </div>
+    <form onsubmit="handleLogin(event)">
+      <div class="form-group">
+        <label class="form-label">Email Address</label>
+        <input type="email" id="loginEmail" class="form-input" placeholder="name@example.com" required/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Password</label>
+        <input type="password" id="loginPassword" class="form-input" placeholder="••••••••" required/>
+      </div>
+      <button type="submit" class="btn btn-primary btn-lg" style="width:100%" id="loginBtn">
+        Sign In
+      </button>
+    </form>
+  </div>
+
+  <!-- Signup Form -->
+  <div class="auth-form" id="signupForm">
+    <form onsubmit="handleSignup(event)">
+      <div class="form-group">
+        <label class="form-label">Full Name</label>
+        <input type="text" id="signupName" class="form-input" placeholder="John Doe" required/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Email Address</label>
+        <input type="email" id="signupEmail" class="form-input" placeholder="name@example.com" required/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Password</label>
+        <input type="password" id="signupPassword" class="form-input" placeholder="Min 6 characters" required minlength="6"/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">I am a...</label>
+        <div class="role-selector">
+          <label class="role-option selected" id="roleStudent" onclick="selectRole('STUDENT')">
+            <input type="radio" name="role" value="STUDENT" checked/>
+            <span class="role-icon">👨‍🎓</span>
+            <span class="role-name" style="font-weight:600;font-size:0.9rem">Student</span>
+          </label>
+          <label class="role-option" id="roleAdmin" onclick="selectRole('ADMIN')">
+            <input type="radio" name="role" value="ADMIN"/>
+            <span class="role-icon">👨‍🏫</span>
+            <span class="role-name" style="font-weight:600;font-size:0.9rem">Teacher</span>
+          </label>
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary btn-lg" style="width:100%" id="signupBtn">
+        Create Account
+      </button>
+    </form>
+  </div>
+</div>
+
+<div id="toastContainer" class="toast-container"></div>
+
+<script src="/js/config.js"></script>
+<script src="/js/api.js"></script>
+<script src="/js/auth.js"></script>
+<script src="/js/utils.js"></script>
+<script>
+  if (localStorage.getItem('jwtToken')) window.location.href = '/dashboard';
+
+  let selectedRole = 'STUDENT';
+
+  function switchMode(mode) {
+    document.querySelectorAll('.auth-tab').forEach((t, i) => {
+      t.classList.toggle('active', (mode === 'login' ? i === 0 : i === 1));
+    });
+    document.getElementById('loginForm').classList.toggle('active', mode === 'login');
+    document.getElementById('signupForm').classList.toggle('active', mode === 'signup');
+    
+    document.getElementById('authTitle').innerText = mode === 'login' ? 'Welcome back' : 'Create an account';
+    document.getElementById('authSubtitle').innerText = mode === 'login' ? 'Sign in to your account to continue' : 'Join PeerReview today for free';
+  }
+
+  function selectRole(role) {
+    selectedRole = role;
+    document.getElementById('roleStudent').classList.toggle('selected', role === 'STUDENT');
+    document.getElementById('roleAdmin').classList.toggle('selected', role === 'ADMIN');
+  }
+
+  async function handleLogin(e) {
+    e.preventDefault();
+    const btn = document.getElementById('loginBtn');
+    btn.disabled = true; btn.innerHTML = '<div class="spinner spinner-sm"></div>';
+    try {
+      await login(document.getElementById('loginEmail').value, document.getElementById('loginPassword').value);
+      window.location.href = '/dashboard';
+    } catch (err) {
+      showToast(err.message || 'Login failed', 'error');
+      btn.disabled = false; btn.innerHTML = 'Sign In';
+    }
+  }
+
+  async function handleSignup(e) {
+    e.preventDefault();
+    const btn = document.getElementById('signupBtn');
+    btn.disabled = true; btn.innerHTML = '<div class="spinner spinner-sm"></div>';
+    try {
+      await signup(
+        document.getElementById('signupName').value,
+        document.getElementById('signupEmail').value,
+        document.getElementById('signupPassword').value,
+        selectedRole
+      );
+      confetti();
+      showToast('Account created!', 'success');
+      setTimeout(() => window.location.href = '/dashboard', 800);
+    } catch (err) {
+      showToast(err.message || 'Signup failed', 'error');
+      btn.disabled = false; btn.innerHTML = 'Create Account';
+    }
+  }
+</script>
+</body>
+</html>

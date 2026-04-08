@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Projects — PeerReview</title>
+  <link rel="stylesheet" href="/css/main.css"/>
+  <link rel="stylesheet" href="/css/components.css"/>
+  <link rel="stylesheet" href="/css/animations.css"/>
+  <link rel="stylesheet" href="/css/dashboard.css"/>
+</head>
+<body>
+<nav class="navbar">
+  <a href="/dashboard" class="nav-brand" style="text-decoration:none"><div class="brand-icon">PR</div><span>PeerReview</span></a>
+  <div class="nav-links">
+    <a href="/dashboard">Dashboard</a>
+    <a href="/projects" class="active">Projects</a>
+    <a href="/chat">Chat</a>
+    <a href="/admin" class="admin-only">Admin</a>
+  </div>
+  <div class="nav-actions">
+    <button class="notif-btn" onclick="toggleNotifPanel()">🔔<span class="notif-badge" id="notifBadge">0</span></button>
+    <div class="avatar-wrapper">
+      <div class="user-avatar" id="navAvatar" onclick="toggleAvatarDropdown()">U</div>
+      <div class="avatar-dropdown" id="avatarDropdown">
+        <div style="padding:.6rem .75rem;border-bottom:1px solid var(--border);margin-bottom:.3rem">
+          <div style="font-weight:600;font-size:.875rem" id="navUserName">User</div>
+          <div style="font-size:.75rem;color:var(--text-muted)" id="navUserEmail"></div>
+        </div>
+        <a href="/profile">👤 My Profile</a>
+        <div class="divider"></div>
+        <button class="logout-btn" onclick="logout()">🚪 Sign Out</button>
+      </div>
+    </div>
+  </div>
+</nav>
+<div class="notif-panel" id="notifPanel">
+  <div class="notif-header"><h4>Notifications</h4><button class="btn btn-sm btn-secondary" onclick="markAllNotifRead()">Mark all read</button></div>
+  <div id="notifList"></div>
+</div>
+
+<div class="page-wrap">
+  <div class="container">
+    <div class="projects-layout">
+      <!-- Filter Sidebar -->
+      <aside class="filter-panel">
+        <div class="card">
+          <h3 style="margin-bottom:1.25rem">🔍 Search & Filter</h3>
+          <div class="search-bar" style="margin-bottom:1rem">
+            <span class="search-icon">🔎</span>
+            <input type="text" id="searchInput" placeholder="Search projects..." oninput="debouncedSearch()"/>
+          </div>
+          <div class="filter-section">
+            <h4>Status</h4>
+            <label class="filter-option"><input type="radio" name="statusFilter" value="" checked onchange="filterProjects()"/> All</label>
+            <label class="filter-option"><input type="radio" name="statusFilter" value="APPROVED" onchange="filterProjects()"/> ✅ Approved</label>
+            <label class="filter-option"><input type="radio" name="statusFilter" value="PENDING" onchange="filterProjects()"/> ⏳ Pending</label>
+          </div>
+          <div class="filter-section">
+            <h4>Popular Tags</h4>
+            <div id="tagFilters" style="display:flex;flex-wrap:wrap;gap:.4rem"></div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Projects Grid -->
+      <main>
+        <div class="flex justify-between items-center" style="margin:1.5rem 0 1rem">
+          <h2 id="projectCount">All Projects</h2>
+          <button class="btn btn-primary" onclick="openModal('submitModal')">+ Submit Project</button>
+        </div>
+        <div class="projects-grid" id="projectsGrid">
+          <div class="skel-card skeleton delay-1"></div>
+          <div class="skel-card skeleton delay-2"></div>
+          <div class="skel-card skeleton delay-3"></div>
+        </div>
+      </main>
+    </div>
+  </div>
+</div>
+
+<!-- Submit Project Modal -->
+<div class="modal-overlay" id="submitModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>📁 Submit New Project</h3>
+      <button class="modal-close" onclick="closeModal('submitModal')">✕</button>
+    </div>
+    <form id="submitForm" onsubmit="handleSubmit(event)">
+      <div class="form-group">
+        <label class="form-label">Project Title *</label>
+        <input type="text" id="pTitle" class="form-input" placeholder="e.g. E-Commerce Platform" required/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Description</label>
+        <textarea id="pDesc" class="form-textarea" placeholder="Describe your project..." rows="4"></textarea>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Tags (comma-separated)</label>
+        <input type="text" id="pTags" class="form-input" placeholder="React, Node.js, MongoDB"/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">GitHub / Project Link</label>
+        <input type="url" id="pGithub" class="form-input" placeholder="https://github.com/..."/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Assignment</label>
+        <select id="pAssignment" class="form-select"><option value="">-- No assignment --</option></select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Upload File (optional, max 10MB)</label>
+        <input type="file" id="pFile" class="form-input" accept=".pdf,.doc,.docx,.ppt,.pptx,.zip"/>
+      </div>
+      <div style="display:flex;gap:.75rem;justify-content:flex-end;margin-top:1rem">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('submitModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="submitBtn">Submit Project 🚀</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="toastContainer" class="toast-container"></div>
+<script src="/js/config.js"></script>
+<script src="/js/api.js"></script>
+<script src="/js/utils.js"></script>
+<script src="/js/auth.js"></script>
+<script>
+requireAuth();
+let debounceTimer;
+const TAGS_POPULAR = ['React','Python','Java','Flutter','Node.js','Machine Learning','JavaScript','Django'];
+
+async function init() {
+  initNav();
+  loadProjects();
+  loadAssignments();
+  renderTagFilters();
+}
+
+function renderTagFilters() {
+  document.getElementById('tagFilters').innerHTML = TAGS_POPULAR.map(t =>
+    `<span class="tag" style="cursor:pointer" onclick="filterByTag('${t}')">${t}</span>`
+  ).join('');
+}
+
+let activeTag = '';
+function filterByTag(tag) {
+  activeTag = activeTag === tag ? '' : tag;
+  document.querySelectorAll('#tagFilters .tag').forEach(el => el.style.background = el.textContent.trim() === activeTag ? 'var(--accent-dim)' : '');
+  loadProjects();
+}
+
+async function loadAssignments() {
+  const assignments = await API.get('/assignments').catch(() => []);
+  const sel = document.getElementById('pAssignment');
+  assignments.forEach(a => sel.innerHTML += `<option value="${a.id}">${a.title}</option>`);
+}
+
+function debouncedSearch() {
+  clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(loadProjects, 350);
+}
+
+function filterProjects() { loadProjects(); }
+
+async function loadProjects() {
+  const search = document.getElementById('searchInput')?.value || '';
+  const status = document.querySelector('input[name="statusFilter"]:checked')?.value || '';
+  const grid = document.getElementById('projectsGrid');
+  grid.innerHTML = '<div class="skel-card skeleton"></div>'.repeat(6);
+
+  const params = new URLSearchParams();
+  if (search) params.set('search', search);
+  if (status) params.set('status', status);
+  if (activeTag) params.set('tag', activeTag);
+
+  const projects = await API.get(`/projects?${params}`).catch(() => []);
+  document.getElementById('projectCount').textContent = `${projects.length} Projects`;
+  if (!projects.length) {
+    grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1"><div class="empty-icon">📭</div><h3>No projects found</h3><p>Try different filters or <button class="btn btn-primary btn-sm" onclick="openModal('submitModal')">submit the first one</button></p></div>`;
+    return;
+  }
+  grid.innerHTML = projects.map(p => `
+    <div class="project-card page-enter" onclick="location.href='/project-detail?id=${p.id}'">
+      <div class="project-card-header">
+        <div class="project-title">${p.title}</div>
+        ${statusBadge(p.status)}
+      </div>
+      <div class="project-desc">${p.description || 'No description provided.'}</div>
+      <div class="project-tags">${(p.tags||'').split(',').filter(Boolean).map(t => `<span class="tag">${t.trim()}</span>`).join('')}</div>
+      <div class="project-footer">
+        <div class="author-info">
+          ${avatarHtml(p.submittedBy, 24)}
+          <span>${p.submittedBy?.name || 'Unknown'}</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:.4rem;font-size:.8rem">
+          ${renderStars(p.avgRating)}
+          <span style="color:var(--text-muted)">${p.avgRating ? p.avgRating.toFixed(1) : '—'}</span>
+          <span style="color:var(--text-muted)">(${p.reviewCount})</span>
+        </div>
+      </div>
+    </div>
+  `).join('');
+}
+
+async function handleSubmit(e) {
+  e.preventDefault();
+  const btn = document.getElementById('submitBtn');
+  btn.disabled = true; btn.textContent = 'Submitting...';
+
+  const form = new FormData();
+  const project = {
+    title: document.getElementById('pTitle').value,
+    description: document.getElementById('pDesc').value,
+    tags: document.getElementById('pTags').value,
+    githubLink: document.getElementById('pGithub').value,
+    assignmentId: document.getElementById('pAssignment').value || null,
+  };
+  const blob = new Blob([JSON.stringify(project)], { type: 'application/json' });
+  form.append('project', blob);
+  const fileInput = document.getElementById('pFile');
+  if (fileInput.files[0]) form.append('file', fileInput.files[0]);
+
+  try {
+    await API.upload('/projects', form);
+    confetti(); showToast('Project submitted successfully! 🚀', 'success');
+    closeModal('submitModal'); document.getElementById('submitForm').reset();
+    loadProjects();
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { btn.disabled = false; btn.textContent = 'Submit Project 🚀'; }
+}
+
+init();
+</script>
+</body>
+</html>

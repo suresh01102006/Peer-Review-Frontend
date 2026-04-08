@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Write Review — PeerReview</title>
+  <link rel="stylesheet" href="/css/main.css"/>
+  <link rel="stylesheet" href="/css/components.css"/>
+  <link rel="stylesheet" href="/css/animations.css"/>
+  <style>
+    .star-input-row { display: inline-flex; gap: 6px; cursor: pointer; direction: rtl; }
+    .star-input { font-size: 1.8rem; color: var(--border); transition: transform .1s, color .2s; display: inline-block; }
+    .star-input:hover, .star-input:hover ~ .star-input { color: var(--gold); transform: scale(1.15); }
+    .star-input.active { color: var(--gold); text-shadow: 0 0 10px hsla(45,95%,58%,.4); }
+  </style>
+</head>
+<body>
+<nav class="navbar">
+  <a href="/dashboard" class="nav-brand" style="text-decoration:none"><div class="brand-icon">PR</div><span>PeerReview</span></a>
+  <div class="nav-links"><a href="/dashboard">Dashboard</a><a href="/projects">Projects</a></div>
+  <div class="nav-actions">
+    <button class="notif-btn" onclick="toggleNotifPanel()">🔔<span class="notif-badge" id="notifBadge">0</span></button>
+    <div class="avatar-wrapper">
+      <div class="user-avatar" id="navAvatar" onclick="toggleAvatarDropdown()">U</div>
+      <div class="avatar-dropdown" id="avatarDropdown">
+        <a href="/profile">👤 My Profile</a>
+        <div class="divider"></div>
+        <button class="logout-btn" onclick="logout()">🚪 Sign Out</button>
+        <div id="navUserName" style="display:none"></div>
+        <div id="navUserEmail" style="display:none"></div>
+      </div>
+    </div>
+  </div>
+</nav>
+<div class="notif-panel" id="notifPanel">
+  <div class="notif-header"><h4>Notifications</h4><button class="btn btn-sm btn-secondary" onclick="markAllNotifRead()">Mark all read</button></div>
+  <div id="notifList"></div>
+</div>
+
+<div class="page-wrap">
+  <div class="container" style="max-width:700px;padding-top:3rem">
+    <div style="margin-bottom:.75rem"><a href="javascript:history.back()" style="color:var(--text-muted);font-size:.875rem;text-decoration:none">← Back</a></div>
+    <div id="projectInfo" style="margin-bottom:2rem"></div>
+
+    <div class="card page-enter" style="padding:2.5rem">
+      <h1 style="font-size:1.6rem;margin-bottom:.25rem">Write Your Review</h1>
+      <p style="margin-bottom:2rem">Rate the project honestly and provide constructive feedback</p>
+
+      <form id="reviewForm" onsubmit="handleSubmit(event)">
+        <!-- Category Ratings -->
+        <div style="display:flex;flex-direction:column;gap:1.5rem;margin-bottom:2rem">
+          <div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.5rem">
+              <label style="font-weight:600">🏆 Quality</label>
+              <span id="qualityVal" style="font-size:.85rem;color:var(--text-muted)">Click to rate</span>
+            </div>
+            <div class="star-input-row" id="qualityStars" data-value="0">
+              <span class="star-input" data-val="5" onclick="setRating('quality', 5)">★</span>
+              <span class="star-input" data-val="4" onclick="setRating('quality', 4)">★</span>
+              <span class="star-input" data-val="3" onclick="setRating('quality', 3)">★</span>
+              <span class="star-input" data-val="2" onclick="setRating('quality', 2)">★</span>
+              <span class="star-input" data-val="1" onclick="setRating('quality', 1)">★</span>
+            </div>
+          </div>
+          <div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.5rem">
+              <label style="font-weight:600">🎨 Creativity</label>
+              <span id="creativityVal" style="font-size:.85rem;color:var(--text-muted)">Click to rate</span>
+            </div>
+            <div class="star-input-row" id="creativityStars" data-value="0">
+              <span class="star-input" data-val="5" onclick="setRating('creativity', 5)">★</span>
+              <span class="star-input" data-val="4" onclick="setRating('creativity', 4)">★</span>
+              <span class="star-input" data-val="3" onclick="setRating('creativity', 3)">★</span>
+              <span class="star-input" data-val="2" onclick="setRating('creativity', 2)">★</span>
+              <span class="star-input" data-val="1" onclick="setRating('creativity', 1)">★</span>
+            </div>
+          </div>
+          <div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.5rem">
+              <label style="font-weight:600">📊 Presentation</label>
+              <span id="presentationVal" style="font-size:.85rem;color:var(--text-muted)">Click to rate</span>
+            </div>
+            <div class="star-input-row" id="presentationStars" data-value="0">
+              <span class="star-input" data-val="5" onclick="setRating('presentation', 5)">★</span>
+              <span class="star-input" data-val="4" onclick="setRating('presentation', 4)">★</span>
+              <span class="star-input" data-val="3" onclick="setRating('presentation', 3)">★</span>
+              <span class="star-input" data-val="2" onclick="setRating('presentation', 2)">★</span>
+              <span class="star-input" data-val="1" onclick="setRating('presentation', 1)">★</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Overall preview -->
+        <div id="overallPreview" class="card" style="background:var(--accent-dim);border-color:var(--border-accent);padding:1rem;margin-bottom:1.5rem;text-align:center;display:none">
+          <div style="font-size:.8rem;color:var(--text-muted)">Overall Rating</div>
+          <div class="rating-big" id="overallVal">0.0</div>
+          <div id="overallStars"></div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Your Feedback *</label>
+          <textarea id="reviewComment" class="form-textarea" rows="5" placeholder="Write detailed, constructive feedback... (minimum 20 characters)" required minlength="20"></textarea>
+          <div style="font-size:.75rem;color:var(--text-muted);margin-top:.25rem" id="charCount">0 characters</div>
+        </div>
+
+        <div class="form-group" style="flex-direction:row;align-items:center;gap:.75rem">
+          <input type="checkbox" id="anonymous" style="accent-color:var(--accent);width:18px;height:18px"/>
+          <label for="anonymous" style="font-size:.9rem;cursor:pointer">
+            <strong>Anonymous review</strong> — your name won't be shown
+          </label>
+        </div>
+
+        <div style="display:flex;gap:.75rem;justify-content:flex-end;margin-top:1.5rem">
+          <button type="button" class="btn btn-secondary" onclick="history.back()">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-lg" id="submitBtn" disabled>Submit Review ⭐</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div id="toastContainer" class="toast-container"></div>
+<script src="/js/config.js"></script>
+<script src="/js/api.js"></script>
+<script src="/js/utils.js"></script>
+<script src="/js/auth.js"></script>
+<script>
+requireAuth();
+const projectId = new URLSearchParams(location.search).get('projectId');
+if (!projectId) location.href = '/projects';
+
+const ratings = { quality: 0, creativity: 0, presentation: 0 };
+const labels = { 1:'Poor', 2:'Fair', 3:'Good', 4:'Very Good', 5:'Excellent' };
+
+async function init() {
+  initNav();
+  const project = await API.get(`/projects/${projectId}`).catch(() => null);
+  if (project) {
+    document.getElementById('projectInfo').innerHTML = `
+      <div class="card" style="background:var(--bg-card);padding:1.25rem">
+        <div style="font-size:.8rem;color:var(--text-muted);margin-bottom:.25rem">Reviewing</div>
+        <h3>${project.title}</h3>
+        <div style="font-size:.85rem;color:var(--text-secondary);margin-top:.25rem">by ${project.submittedBy?.name}</div>
+      </div>
+    `;
+    document.title = `Review: ${project.title} — PeerReview`;
+  }
+  document.getElementById('reviewComment').addEventListener('input', function() {
+    document.getElementById('charCount').textContent = `${this.value.length} characters`;
+    checkSubmitReady();
+  });
+}
+
+function setRating(category, val) {
+  ratings[category] = val;
+  const container = document.getElementById(category + 'Stars');
+  container.querySelectorAll('.star-input').forEach(s => s.classList.toggle('active', parseInt(s.dataset.val) <= val));
+  document.getElementById(category + 'Val').textContent = `${val}/5 — ${labels[val]}`;
+
+  const avg = Object.values(ratings).filter(v => v > 0);
+  if (avg.length > 0) {
+    const overall = (avg.reduce((a,b) => a+b, 0) / avg.length).toFixed(1);
+    document.getElementById('overallVal').textContent = overall;
+    document.getElementById('overallStars').innerHTML = renderStars(overall);
+    document.getElementById('overallPreview').style.display = '';
+  }
+  checkSubmitReady();
+}
+
+function checkSubmitReady() {
+  const allRated = Object.values(ratings).every(v => v > 0);
+  const commented = document.getElementById('reviewComment').value.length >= 20;
+  document.getElementById('submitBtn').disabled = !(allRated && commented);
+}
+
+async function handleSubmit(e) {
+  e.preventDefault();
+  const btn = document.getElementById('submitBtn');
+  btn.disabled = true; btn.textContent = 'Submitting...';
+  try {
+    await API.post('/reviews', {
+      projectId: parseInt(projectId),
+      qualityRating: ratings.quality,
+      creativityRating: ratings.creativity,
+      presentationRating: ratings.presentation,
+      comment: document.getElementById('reviewComment').value,
+      anonymous: document.getElementById('anonymous').checked,
+    });
+    confetti();
+    showToast('Review submitted! ⭐', 'success');
+    setTimeout(() => location.href = `/project-detail?id=${projectId}`, 1200);
+  } catch (err) {
+    showToast(err.message, 'error');
+    btn.disabled = false; btn.textContent = 'Submit Review ⭐';
+  }
+}
+
+init();
+</script>
+</body>
+</html>
